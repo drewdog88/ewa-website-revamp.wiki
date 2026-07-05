@@ -11,7 +11,7 @@ This page documents the site's security posture: how the public site is indexed 
 | **Search engine indexing** | `index, follow` meta tag + `robots.txt` allow rules | `index.html`, `public/robots.txt` | Advisory (search engines honor it) |
 | **AI training/scraper bots** | Hard `403` at the edge for known AI crawler user-agents | `middleware.ts` (Vercel Edge Middleware) | **Enforced** — verified live |
 | **AI bots (polite layer)** | `Disallow` rules for ~21 AI user-agents | `public/robots.txt` | Advisory only |
-| **Automated login attempts** | Vercel BotID invisible bot check before DB/bcrypt | `src/main.tsx` (client), `api/auth/login.js` (server) | **Enforced** |
+| **Automated login attempts** | _None at present_ — bcrypt + generic error messages only (see note below) | `api/auth/login.js` | Password check only |
 | **DDoS / volumetric traffic** | Vercel System Mitigations | Vercel platform (default-on) | **Enforced** (managed) |
 | **Bot Management (basic)** | Vercel Bot Management toggle | Vercel dashboard → Firewall → Bot Management | **Enforced** (managed) |
 | **Credentials at rest** | bcrypt password hashing; secrets never in repo | `api/auth/login.js`, env vars | **Enforced** |
@@ -52,15 +52,21 @@ The middleware `matcher` runs only on page navigations, skipping `/assets/*` and
 
 ---
 
-## Login protection (Vercel BotID)
+## Login protection
 
-The admin login is the one write endpoint worth protecting from automated credential-stuffing. It uses **Vercel BotID** (invisible bot detection, basic mode — no CAPTCHA):
+The admin login (`POST /api/auth/login`) currently protects only against wrong credentials: it looks up the user by exact (case-sensitive) username and `bcrypt.compare`s the password. There is **no** rate limiting, lockout, CAPTCHA, or bot check on it today.
 
-- **Client** (`src/main.tsx`): `initBotId()` registers `/api/auth/login` (POST) for protection at app startup.
-- **Server** (`api/auth/login.js`): `checkBotId()` runs *before* any database query or bcrypt comparison. If the caller is flagged a bot, the handler returns `403 Access denied` immediately — no DB load, no timing signal.
-- **Proxy config** (`vercel.json`): the BotID rewrites/headers block routes the challenge/proxy traffic through the site's own origin (copied from the `botid` package setup).
+> **Removed: Vercel BotID.** BotID (invisible bot detection) was briefly added to this endpoint via `initBotId` (client) + `checkBotId` (server). It was **removed** because BotID's server check fails *closed* — without a fully-enabled client challenge it returns `isBot: true` for every request, so it 403'd all logins, including real ones. Because the login UI (`LoginScreen.tsx`) renders *every* error as "Invalid username or password," this looked like a bad-password problem and was hard to diagnose. **Lesson: if BotID is re-added, verify a real browser login succeeds end-to-end before considering it done, and confirm BotID is enabled in the Vercel project dashboard.**
+>
+> The `botid` dependency and the inert BotID proxy rewrites in `vercel.json` may still be present but are unused. They can be removed as cleanup.
 
-> BotID's server check is **Node-only**. The AFROTC project's login is FastAPI (Python) and cannot use this library — it relies instead on failed-login lockout + TOTP 2FA + JWT, which is already strong. No BotID there by design.
+### Login error messages are intentionally generic
+
+`LoginScreen.tsx` shows "Invalid username or password" for any failure — it does not distinguish "no such user" from "wrong password." That's good practice (no username enumeration), but it also masks *infrastructure* failures (a 403/500 looks identical to a bad password), so check the endpoint's actual HTTP status when diagnosing login issues.
+
+### If the admin password is lost
+
+There is **no forgot-password or reset flow** in the app. The only way to (re)set the admin password is the `scripts/seed-admin.mjs` script, which upserts the `admin` user with a bcrypt hash of a password you supply (or a generated one it prints once). It writes to the DB in `NEW_DATABASE_URL` (`.env.migrate`) — confirm that host matches the live site's `DATABASE_URL` before relying on it.
 
 ---
 
