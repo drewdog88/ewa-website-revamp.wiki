@@ -118,6 +118,7 @@ the full request lifecycle on **[How It Works](How-It-Works)**.
 - **[Deployment](Deployment)** — how it ships to Vercel
 - **[Operations & Troubleshooting](Operations)** — what breaks and how to tell
 - **[Backups & Recovery](Backups-and-Recovery)** — dumps, drill, and the restore runbook
+- **[Security & Bot Protection](Security)** — indexing, AI-scraper blocking, login defense
 
 **Build on it**
 - **[API Reference](API)** — every endpoint, request/response, and auth

@@ -11,6 +11,7 @@
 - [Deployment](Deployment)
 - [Operations & Troubleshooting](Operations)
 - [Backups & Recovery](Backups-and-Recovery)
+- [Security & Bot Protection](Security)
 
 **Build on it**
 - [API Reference](API)
